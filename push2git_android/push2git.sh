@@ -560,6 +560,10 @@ batch_repos() {
 # Never unwrap the application folder itself: that is repo content, not a wrapper.
 zip_root() {
     local extracted="$1" zipfile="$2" mode="$3" folder stem candidate
+    if [[ "$mode" == GLOBAL ]]; then
+        printf '%s' "$extracted"
+        return
+    fi
     shopt -s nullglob dotglob
     local entries=("$extracted"/*)
     shopt -u nullglob dotglob
@@ -601,8 +605,6 @@ zip_name_global() {
     local filename="$1" value
     value="${filename##*/}"
     value="${value%.[zZ][iI][pP]}"
-    value="${value%-main}"
-    value="${value%-master}"
     printf '%s' "$value"
 }
 

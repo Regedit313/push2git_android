@@ -17,12 +17,12 @@ Installer via zip2app. Les dossiers de données sont (re)créés automatiquement
 - `push2git.json` : `github_username`, `github_email`, `github_token` (en clair)
 - `REPOS_UPLOAD/GLOBAL/` : dossiers de dépôts à remplacer intégralement
 - `REPOS_UPLOAD/APPS/` : dossiers d'applications, destinés à leur sous-dossier homonyme
-- `ZIPS_UPLOAD/GLOBAL/` : ZIP de dépôts génériques ; nom du ZIP sans `.zip`, `-main` ou `-master` = nom du dépôt
+- `ZIPS_UPLOAD/GLOBAL/` : ZIP de dépôts génériques ; nom du ZIP sans `.zip` = nom du dépôt
 - `ZIPS_UPLOAD/APPS/` : ZIP d'applications ; dossier `*_android` principal le moins profond (unique) = nom du dépôt
 - `REPOS_DOWNLOAD/` : dépôts téléchargés
 - `TEMP/` : extraction temporaire ; Git utilise `~/.push2git-work/`
 
-Les ZIP sont publiés avec la structure complète de leur dépôt (README compris). Une enveloppe GitHub reconnue est retirée ; un dossier d’application `_android` présent directement dans un ZIP est conservé comme sous-dossier.
+Les ZIP sont publiés avec la structure complète de leur dépôt (README compris). En mode ZIP GLOBAL, toute l’arborescence est conservée, y compris les dossiers portant le nom du ZIP ou les suffixes `-main` et `-master`. En mode ZIP APPS, une enveloppe GitHub reconnue est retirée ; un dossier d’application `_android` présent directement dans un ZIP est conservé comme sous-dossier.
 
 ## Commandes
 
