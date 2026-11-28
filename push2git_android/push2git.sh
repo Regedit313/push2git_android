@@ -8,6 +8,7 @@ UPLOAD="$DATA/REPOS_UPLOAD"
 ZIP_UPLOAD="$DATA/ZIPS_UPLOAD"
 DOWNLOAD="$DATA/REPOS_DOWNLOAD"
 TEMP="$DATA/TEMP"
+PRIVATE_TEMP="$HOME/.push2git-work"
 GIT_USER=""
 GIT_EMAIL=""
 GIT_TOKEN=""
@@ -254,11 +255,17 @@ choose_owner() {
     done
 }
 
+git_trust() {
+    git config --global --get-all safe.directory 2>/dev/null | grep -Fxq '*' ||
+        git config --global --add safe.directory '*'
+}
 work_new() {
-    WORK=$(mktemp -d "$TEMP/.work.XXXXXXXX") || return 1
+    git_trust || return 1
+    mkdir -p "$PRIVATE_TEMP" && chmod 700 "$PRIVATE_TEMP" || return 1
+    WORK=$(mktemp -d "$PRIVATE_TEMP/.work.XXXXXXXX") || return 1
 }
 work_clean() {
-    if [[ -n "${WORK:-}" && "$WORK" == "$TEMP"/.work.* && -d "$WORK" ]]; then
+    if [[ -n "${WORK:-}" && "$WORK" == "$PRIVATE_TEMP"/.work.* && -d "$WORK" ]]; then
         rm -rf -- "$WORK"
     fi
     WORK=""
@@ -275,7 +282,7 @@ case "$1" in
     *) exit 1 ;;
 esac
 ASKPASS
-    chmod 700 "$askpass"
+    chmod 700 "$askpass" || return 1
     export P2G_USER="$GIT_USER" P2G_TOKEN="$GIT_TOKEN"
     export GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0
 }
@@ -303,11 +310,15 @@ repo_status() {
 
 create_repo() {
     local owner="$1" repo="$2" code visibility
-    if [[ "$owner" != "$GIT_USER" ]]; then
+    if [[ "${owner,,}" != "${GIT_USER,,}" ]]; then
         message "Depot $owner/$repo introuvable ou inaccessible."
         echo 'Creation automatique reservee a ton propre compte GitHub.'
         return 1
     fi
+    code=$(curl -sS --connect-timeout 15 --max-time 60 -o "$WORK/user.response" -w '%{http_code}' --config "$API_CFG" https://api.github.com/user) || return 1
+    local login
+    login=$(jq -r '.login // empty' "$WORK/user.response") || return 1
+    [[ "$code" == 200 && "${login,,}" == "${owner,,}" ]] || { message 'Token incompatible avec le compte demande.'; return 1; }
     while true; do
         echo
         echo "Depot $owner/$repo absent (ou inaccessible) sur GitHub."
@@ -350,24 +361,37 @@ copy_contents() {
     mkdir -p "$dest" || return 1
     cp -a "$src"/. "$dest"/ || return 1
     # Git metadata, if it exists in a copied source, must never be reused.
-    find "$dest" -type d -name .git -prune -exec rm -rf -- {} +
+    find "$dest" -name .git -prune -exec rm -rf -- {} +
+}
+
+verify_remote() {
+    local local_head remote_head
+    local_head=$(git -C "$1" rev-parse HEAD) || return 1
+    remote_head=$(git -C "$1" ls-remote origin "refs/heads/$2") || return 1
+    [[ "${remote_head%%$'\t'*}" == "$local_head" ]]
 }
 
 upload_full() {
     local src="$1" owner="$2" repo="$3" target="$WORK/repository"
-    mkdir -p "$target" || return 1
-    copy_contents "$src" "$target" || return 1
-    git -C "$target" init -q || return 1
-    prepare_git "$target" || return 1
-    git -C "$target" add -A || return 1
-    if git -C "$target" diff --cached --quiet; then
-        echo "Depot $repo : aucun fichier a publier."
-        return 1
+    git clone -q "https://github.com/$owner/$repo.git" "$target" || return 1
+    local branch
+    branch=$(git -C "$target" symbolic-ref --quiet --short HEAD) || return 1
+    if ! git -C "$target" rev-parse --verify HEAD >/dev/null 2>&1; then
+        branch=main
+        git -C "$target" symbolic-ref HEAD refs/heads/main || return 1
     fi
-    git -C "$target" commit -qm 'Update' || return 1
-    git -C "$target" branch -M main || return 1
-    git -C "$target" remote add origin "https://github.com/$owner/$repo.git" || return 1
-    git -C "$target" push --force origin main
+    prepare_git "$target" || return 1
+    find "$target" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf -- {} + || return 1
+    # Remove source metadata before copying into the existing Git checkout.
+    copy_contents "$src" "$WORK/content" || return 1
+    cp -a "$WORK/content"/. "$target"/ || return 1
+    git -C "$target" add -f -A || return 1
+    if ! git -C "$target" diff --cached --quiet; then
+        git -C "$target" commit -qm 'Update' || return 1
+    fi
+    git -C "$target" rev-parse --verify HEAD >/dev/null || return 1
+    git -C "$target" push origin "HEAD:refs/heads/$branch" || return 1
+    verify_remote "$target" "$branch"
 }
 
 upload_app() {
@@ -392,20 +416,25 @@ upload_app() {
     prepare_git "$target" || return 1
     rm -rf -- "$target/$repo" || return 1
     copy_contents "$src" "$target/$repo" || return 1
-    git -C "$target" add -A || return 1
+    git -C "$target" add -f -A -- "$repo" || return 1
     if git -C "$target" diff --cached --quiet; then
-        echo 'Aucun changement : depot deja a jour.'
-        return 0
+        echo 'Aucun changement : verification du depot distant.'
+        verify_remote "$target" "$branch"
+        return $?
     fi
     git -C "$target" commit -qm 'Update app' || return 1
-    git -C "$target" push origin "HEAD:refs/heads/$branch"
+    git -C "$target" push origin "HEAD:refs/heads/$branch" || return 1
+    verify_remote "$target" "$branch"
 }
 
 run_upload() {
     local src="$1" owner="$2" repo="$3" mode="$4" state created=no
     valid_owner "$owner" && valid_name "$repo" || { echo "Compte/depot invalide : $owner/$repo"; return 1; }
     [[ -d "$src" && ! -L "$src" ]] || return 1
-    if [[ -z "$(find "$src" -type f -print -quit)" ]]; then
+    if [[ -n "$(find "$src" -name .git -prune -o -type l -print -quit)" ]]; then
+        echo "Liens symboliques non pris en charge : source conservee."; return 1
+    fi
+    if [[ -z "$(find "$src" -name .git -prune -o -type f -print -quit)" ]]; then
         echo "Source vide : $repo. Aucune publication, copie conservee."
         return 1
     fi
@@ -447,7 +476,8 @@ confirm_batch() {
     echo "$description"
     echo
     echo 'ATTENTION : une publication GLOBAL remplace completement les fichiers'
-    echo 'du depot distant (y compris les README absents de la source) et force main.'
+    echo 'du depot distant (README compris), mais conserve son historique.'
+    echo 'Les ZIP APPS remplacent aussi le depot complet.'
     echo 'Une publication APPS de dossiers conserve le README a la racine.'
     echo
     echo '1) Confirmer la publication'
@@ -563,7 +593,7 @@ batch_zips_safe() {
         root=$(zip_root "$extraction" "$item" "$mode")
         publish_root="$root"
         if [[ "$mode" == APPS ]]; then
-            app=$(find "$root" -type d -name '*_android' -print -quit)
+            app=$(find "$root" -type d -name '*_android' -prune -print | awk '{n=gsub(/\//,"/"); if (!seen || n<min) {min=n; best=$0; count=1; seen=1} else if(n==min) count++} END {if(count==1) print best}')
             if [[ -z "$app" ]]; then
                 echo '[ERREUR] Aucun dossier *_android, ZIP conserve.'
                 rm -rf -- "$extraction"; EXTRACTION=""; ((FAIL+=1)); continue
@@ -724,7 +754,7 @@ download_repo() {
     done
     work_new || { message 'Impossible de preparer TEMP.'; pause; return; }
     # Try anonymously first. This also avoids sending your token to unknown owners.
-    if git -c credential.helper= -c core.askPass= -c credential.interactive=never \
+    if GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$(command -v false)" git -c credential.helper= -c core.askPass= -c credential.interactive=never \
         -c http.extraHeader= -c url.https://github.com/.insteadOf= \
         clone -q "https://github.com/$owner/$repo.git" "$WORK/download" \
         </dev/null 2>/dev/null; then
@@ -732,7 +762,8 @@ download_repo() {
     else
         # Private repositories accessible by the saved token can also be downloaded.
         if [[ -n "$GIT_USER" && -n "$GIT_TOKEN" ]]; then
-            make_auth
+            make_auth || { work_clean; pause; return; }
+            rm -rf -- "$WORK/download"
             git clone -q "https://github.com/$owner/$repo.git" "$WORK/download" || {
                 message 'Download echoue : depot inexistant, prive ou reseau inaccessible.'
                 work_clean; pause; return
@@ -750,7 +781,7 @@ download_repo() {
     # Android shared storage does not always support git metadata; keep the files.
     rm -rf -- "$WORK/download/.git"
     local staged="$DOWNLOAD/.download.$folder.$$"
-    if cp -a "$WORK/download" "$staged" && mv -n "$staged" "$DOWNLOAD/$folder"; then
+    if cp -a "$WORK/download" "$staged" && mv -nT "$staged" "$DOWNLOAD/$folder" && [[ ! -e "$staged" ]]; then
         message "Telecharge : REPOS_DOWNLOAD/$folder"
     else
         rm -rf -- "$staged"
@@ -779,11 +810,15 @@ manual_upload() {
     echo 'Upload Repository - Dossier local'
     echo '---------------------------------'
     echo
-    echo 'Dossier situe a la racine du stockage Android.'
-    echo 'Saisis son nom, pas son chemin complet.'
+    echo 'Dossier dans le stockage Android.'
+    echo 'Saisis son chemin relatif (espaces acceptes).'
     echo
-    prompt_required_name 'Local Folder Name' || return
-    folder="$PROMPT_VALUE"
+    read -r -p 'Local Folder Name : ' folder || return
+    [[ -n "$folder" && "$folder" != 0 && "$folder" != /* ]] || return
+    local resolved shared_real
+    shared_real=$(realpath "$SHARED") || return
+    resolved=$(realpath -e "$SHARED/$folder") || { message 'Dossier introuvable.'; pause; return; }
+    [[ "$resolved" == "$shared_real/"* && "$resolved" != "$shared_real/push2git_data" && "$resolved" != "$shared_real/push2git_data/"* ]] || { message 'Dossier non autorise.'; pause; return; }
     if [[ "$SHARED/$folder" == "$DATA" || "$folder" == push2git_data ]]; then
         message 'Publication du dossier push2git_data interdite (token personnel).'; pause; return
     fi
