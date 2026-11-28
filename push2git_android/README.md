@@ -18,17 +18,17 @@ Installer via zip2app. Les dossiers de données sont (re)créés automatiquement
 - `REPOS_UPLOAD/GLOBAL/` : dossiers de dépôts à remplacer intégralement
 - `REPOS_UPLOAD/APPS/` : dossiers d'applications, destinés à leur sous-dossier homonyme
 - `ZIPS_UPLOAD/GLOBAL/` : ZIP de dépôts génériques ; nom du ZIP sans `.zip`, `-main` ou `-master` = nom du dépôt
-- `ZIPS_UPLOAD/APPS/` : ZIP d'applications ; dossier `*_android` principal le moins profond (unique) = nom du dépôt
+- `ZIPS_UPLOAD/APPS/` : ZIP d'applications ; premier dossier `*_android` détecté = nom du dépôt
 - `REPOS_DOWNLOAD/` : dépôts téléchargés
-- `TEMP/` : extraction temporaire ; Git utilise `~/.push2git-work/`
+- `TEMP/` : espace Git et extraction temporaire
 
 Les ZIP sont publiés avec la structure complète de leur dépôt (README compris). Une enveloppe GitHub reconnue est retirée ; un dossier d’application `_android` présent directement dans un ZIP est conservé comme sous-dossier.
 
 ## Commandes
 
 1. Configuration independante du pseudo GitHub, de l'e-mail des commits et du token, avec aide et liens GitHub directs. Chaque champ peut etre modifie sans ressaisir les autres. Le menu 5 de cette configuration affiche les liens : https://github.com , https://github.com/settings/emails , https://github.com/settings/tokens .
-2. Télécharger un dépôt public d'un propriétaire quelconque dans `REPOS_DOWNLOAD`, sans changer le JSON. Choisir explicitement `1) Mon compte` ou `2) Autre propriétaire`, puis le nom du dépôt et la destination. Le téléchargement est préparé dans le stockage privé Termux et la copie enregistrée dans `REPOS_DOWNLOAD` ne contient pas de dossier `.git`. Un dépôt privé accessible avec le token configuré peut aussi être téléchargé.
-3. Publier manuellement le contenu d'un dossier du stockage Android avec remplacement intégral à la racine GitHub. Le propriétaire du dépôt peut être ton compte (`1`) ou un autre compte (`2`) si ton token a l'autorisation d'y publier. Le JSON ne change pas. Le dossier local n'est jamais effacé.
+2. Télécharger un dépôt public d'un propriétaire quelconque dans `REPOS_DOWNLOAD`, sans changer le JSON. Choisir explicitement `1) Mon compte` ou `2) Autre propriétaire`, puis le nom du dépôt et la destination. Le téléchargement est préparé dans `TEMP` et la copie enregistrée dans `REPOS_DOWNLOAD` ne contient pas de dossier `.git`. Un dépôt privé accessible avec le token configuré peut aussi être téléchargé.
+3. Publier manuellement le contenu d'un dossier de la racine du stockage Android avec remplacement intégral à la racine GitHub. Le propriétaire du dépôt peut être ton compte (`1`) ou un autre compte (`2`) si ton token a l'autorisation d'y publier. Le JSON ne change pas. Le dossier local n'est jamais effacé.
 5. Publier en lot les dossiers `REPOS_UPLOAD` : GLOBAL, APPS, ALL.
 6. Publier en lot les archives `ZIPS_UPLOAD` : GLOBAL, APPS, ALL.
 7. Publier tous les dossiers et ZIP en attente.
@@ -36,7 +36,7 @@ Les ZIP sont publiés avec la structure complète de leur dépôt (README compri
 
 Les dépôts manquants peuvent être créés publics ou privés sur confirmation. Les dossiers et ZIP d'upload ne sont supprimés qu'après une publication réussie. En cas d'échec, l'élément reste disponible.
 
-**Attention :** les modes GLOBAL et ZIP remplacent le contenu du dépôt distant par celui de la source, sur la branche par défaut (ou `main` pour un dépôt vide), sans force push. Les anciens fichiers absents de la source sont supprimés, mais l’historique est conservé. APPS conserve les fichiers à la racine (notamment README) et remplace uniquement le sous-dossier d'application, sur la branche par défaut du dépôt existant (ou `main` si le dépôt est vide).
+**Attention :** les modes GLOBAL et ZIP remplacent le contenu du dépôt distant par celui de la source, avec `git push --force origin main`. Les anciens fichiers distants et l'historique de `main` peuvent être perdus. APPS conserve les fichiers à la racine (notamment README) et remplace uniquement le sous-dossier d'application, sur la branche par défaut du dépôt existant (ou `main` si le dépôt est vide).
 
 La configuration GitHub nécessite un token disposant des droits d'accès aux dépôts et, pour créer des dépôts, des autorisations correspondantes. Ne partagez pas `push2git.json` : il contient le token en clair.
 
@@ -46,6 +46,4 @@ Dans chaque menu, `0` ou Entrée revient au menu précédent (et quitte dans le 
 
 ## Rappels
 
-Les dépôts GitHub absents peuvent être créés automatiquement uniquement sous **ton propre compte**, après confirmation du caractère public ou privé. Un dépôt tiers manquant ou inaccessible n'est pas créé. Les publications GLOBAL et ZIP remplacent les fichiers mais conservent l’historique. Toujours tester d'abord sur un dépôt de test.
-
-Le setup et chaque opération Git assurent la présence de `safe.directory=*` dans la configuration globale, conformément au fonctionnement historique. Cette option désactive le contrôle de propriété Git.
+Les dépôts GitHub absents peuvent être créés automatiquement uniquement sous **ton propre compte**, après confirmation du caractère public ou privé. Un dépôt tiers manquant ou inaccessible n'est pas créé. Les publications GLOBAL et ZIP forcent `main` et peuvent remplacer l'historique de cette branche. Toujours tester d'abord sur un dépôt de test.

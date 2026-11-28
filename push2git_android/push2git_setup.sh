@@ -29,10 +29,6 @@ else
     echo 'Impossible de creer les dossiers : verifier les autorisations de stockage.'
 fi
 
-if command -v git >/dev/null 2>&1; then
-    git config --global --get-all safe.directory 2>/dev/null | grep -Fxq '*' || git config --global --add safe.directory '*' || echo 'Configuration Git impossible.'
-fi
-
 for tool in git jq curl unzip; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Commande toujours manquante : $tool"
