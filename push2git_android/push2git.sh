@@ -532,15 +532,28 @@ confirm_batch() {
     done
 }
 batch_repos() {
-    local mode="$1" directory item repo found=0
+    local mode="$1" directory item repo app source found=0
     directory="$UPLOAD/$mode"
     [[ -d "$directory" ]] || return 0
     for item in "$directory"/*; do
         [[ -d "$item" && ! -L "$item" ]] || continue
         found=1
-        repo=$(basename "$item")
+        source="$item"
+        if [[ "$mode" == APPS ]]; then
+            app=$(app_root "$item")
+            if [[ -z "$app" ]]; then
+                echo '[ERREUR] Application absente ou ambigue, dossier conserve.'
+                ((FAIL+=1)); continue
+            fi
+            if [[ "$app" != "$item" ]] && [[ -n "$(find "$item" -type f ! -path "$app/*" ! -name README.md -print -quit)" ]]; then
+                echo '[ERREUR] Fichiers hors application, dossier conserve.'
+                ((FAIL+=1)); continue
+            fi
+            source="$app"
+        fi
+        repo=$(basename "$source")
         printf '\n=== %s : %s ===\n' "$mode" "$repo"
-        if run_upload "$item" "$GIT_USER" "$repo" "$mode"; then
+        if run_upload "$source" "$GIT_USER" "$repo" "$mode"; then
             if rm -rf -- "$item"; then
                 echo "[OK] $repo : publie et supprime de REPOS_UPLOAD"
                 ((OK+=1))
@@ -556,39 +569,24 @@ batch_repos() {
     if (( ! found )); then echo "Aucun dossier dans REPOS_UPLOAD/$mode"; fi
 }
 
-# Github ZIP: the enclosing directory is usually <repo>-main (or -master).
-# Never unwrap the application folder itself: that is repo content, not a wrapper.
-zip_root() {
-    local extracted="$1" zipfile="$2" mode="$3" folder stem candidate
-    if [[ "$mode" == GLOBAL ]]; then
-        printf '%s' "$extracted"
-        return
-    fi
-    shopt -s nullglob dotglob
-    local entries=("$extracted"/*)
-    shopt -u nullglob dotglob
-    if (( ${#entries[@]} == 1 )) && [[ -d "${entries[0]}" && ! -L "${entries[0]}" ]]; then
-        folder="${entries[0]##*/}"
-        stem="${zipfile##*/}"
-        stem="${stem%.[zZ][iI][pP]}"
-        # With one top-level folder, it is an envelope only when its name
-        # matches the archive name or the usual GitHub name for that repo.
-        if [[ "$folder" == "$stem" ]]; then
-            if [[ "$mode" == APPS && "$folder" == *_android ]]; then
-                printf '%s' "$extracted"
-            else
-                printf '%s' "${entries[0]}"
-            fi
-            return
+# Find the unique shallowest application, ignoring nested sub-applications.
+app_root() {
+    find "$1" -type d -name '*_android' -prune -print | awk '{n=gsub(/\//,"/"); if (!seen || n<min) {min=n; best=$0; count=1; seen=1} else if(n==min) count++} END {if(count==1) print best}'
+}
+
+# Only discard enclosing directories that contain nothing else.
+app_publish_root() {
+    local base="$1" app="$2" parent current entry
+    parent=$(dirname "$app")
+    current="$parent"
+    while [[ "$current" != "$base" ]]; do
+        entry="$current"
+        current=$(dirname "$current")
+        if [[ -n "$(find "$current" -mindepth 1 -maxdepth 1 ! -path "$entry" -print -quit)" ]]; then
+            return 1
         fi
-        candidate="${stem%-main}"
-        candidate="${candidate%-master}"
-        if [[ "$folder" == "$candidate-main" || "$folder" == "$candidate-master" ]]; then
-            printf '%s' "${entries[0]}"
-            return
-        fi
-    fi
-    printf '%s' "$extracted"
+    done
+    printf '%s' "$parent"
 }
 
 zip_safe() {
@@ -630,25 +628,17 @@ batch_zips_safe() {
             echo '[ERREUR] Liens symboliques dans le ZIP : archive conservee.'
             rm -rf -- "$extraction"; EXTRACTION=""; ((FAIL+=1)); continue
         fi
-        root=$(zip_root "$extraction" "$item" "$mode")
-        publish_root="$root"
+        publish_root="$extraction"
         if [[ "$mode" == APPS ]]; then
-            app=$(find "$root" -type d -name '*_android' -prune -print | awk '{n=gsub(/\//,"/"); if (!seen || n<min) {min=n; best=$0; count=1; seen=1} else if(n==min) count++} END {if(count==1) print best}')
+            app=$(app_root "$extraction")
             if [[ -z "$app" ]]; then
-                echo '[ERREUR] Aucun dossier *_android, ZIP conserve.'
+                echo '[ERREUR] Application absente ou ambigue, ZIP conserve.'
                 rm -rf -- "$extraction"; EXTRACTION=""; ((FAIL+=1)); continue
             fi
             repo=$(basename "$app")
-            # Une archive contenant uniquement le dossier de l'application
-            # doit conserver ce dossier au niveau racine du depot.
-            if [[ "$app" == "$root" ]]; then
-                publish_root="$extraction/.publish"
-                mkdir -p "$publish_root/$repo" || {
-                    rm -rf -- "$extraction"; EXTRACTION=""; ((FAIL+=1)); continue;
-                }
-                cp -a "$app"/. "$publish_root/$repo"/ || {
-                    rm -rf -- "$extraction"; EXTRACTION=""; ((FAIL+=1)); continue;
-                }
+            if ! publish_root=$(app_publish_root "$extraction" "$app"); then
+                echo '[ERREUR] Enveloppe avec autres fichiers, ZIP conserve.'
+                rm -rf -- "$extraction"; EXTRACTION=""; ((FAIL+=1)); continue
             fi
         else
             repo=$(zip_name_global "$item")

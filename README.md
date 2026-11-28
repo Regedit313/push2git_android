@@ -22,7 +22,7 @@ Installer via zip2app. Les dossiers de données sont (re)créés automatiquement
 - `REPOS_DOWNLOAD/` : dépôts téléchargés
 - `TEMP/` : extraction temporaire ; Git utilise `~/.push2git-work/`
 
-Les ZIP sont publiés avec la structure complète de leur dépôt (README compris). En mode ZIP GLOBAL, toute l’arborescence est conservée, y compris les dossiers portant le nom du ZIP ou les suffixes `-main` et `-master`. En mode ZIP APPS, une enveloppe GitHub reconnue est retirée ; un dossier d’application `_android` présent directement dans un ZIP est conservé comme sous-dossier.
+Les ZIP sont publiés avec la structure complète de leur dépôt (README compris). En mode ZIP GLOBAL, toute l’arborescence est conservée, y compris les dossiers portant le nom du ZIP ou les suffixes `-main` et `-master`. En mode ZIP APPS, les enveloppes successives contenant uniquement le dossier suivant sont retirées, indépendamment de leur nom. Le dossier parent de l’application principale devient la racine publiée (README compris). Une enveloppe contenant d’autres éléments est refusée et le ZIP conservé. REPOS APPS détecte également le dossier principal, mais conserve son comportement de remplacement du seul sous-dossier distant.
 
 ## Commandes
 
