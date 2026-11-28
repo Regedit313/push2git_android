@@ -471,14 +471,52 @@ show_queue_counts() {
 }
 
 confirm_batch() {
-    local description="$1" answer
+    local type="$1" mode="$2" answer title
+    clear 2>/dev/null || true
+    if [[ "$type" == MANUAL ]]; then
+        title='Upload Repository (manuel)'
+    elif [[ "$type" == ALL ]]; then
+        title='Upload ALL'
+    else
+        title="Upload $type / $mode"
+    fi
+    echo "$title"
+    printf '%*s\n' "${#title}" '' | tr ' ' '-'
     echo
-    echo "$description"
+    echo "Compte : $GIT_USER"
     echo
-    echo 'ATTENTION : une publication GLOBAL remplace completement les fichiers'
-    echo 'du depot distant (README compris), mais conserve son historique.'
-    echo 'Les ZIP APPS remplacent aussi le depot complet.'
-    echo 'Une publication APPS de dossiers conserve le README a la racine.'
+    if [[ "$type" == MANUAL ]]; then
+        printf 'Source : %s\nDepot : %s\n\n' "$3" "$4"
+    elif [[ "$type" == ALL ]]; then
+        echo 'Elements en attente :'
+        show_queue_counts
+        echo
+    fi
+    if [[ "$mode" == GLOBAL || "$mode" == ALL || "$type" == ZIPS ]]; then
+        echo 'ATTENTION :'
+    fi
+    if [[ "$mode" == GLOBAL || "$mode" == ALL ]]; then
+        [[ "$mode" == ALL ]] && echo 'GLOBAL :'
+        [[ "$type" == ZIPS ]] && echo 'Publie le contenu complet du ZIP.'
+        echo 'Remplace tout le contenu du depot,'
+        echo 'README compris.'
+        echo "L'historique Git est conserve."
+    fi
+    if [[ "$mode" == APPS || "$mode" == ALL ]]; then
+        if [[ "$type" == REPOS || "$type" == ALL ]]; then
+            [[ "$mode" == ALL ]] && printf '\nREPOS / APPS :\n'
+            echo 'Remplace uniquement le dossier'
+            echo "de l'application dans le depot."
+            echo 'Le README a la racine est conserve.'
+        fi
+        if [[ "$type" == ZIPS || "$type" == ALL ]]; then
+            [[ "$mode" == ALL ]] && printf '\nZIPS / APPS :\n'
+            echo "Detecte automatiquement l'application."
+            echo 'Remplace le depot complet,'
+            echo 'README compris.'
+            echo "L'historique Git est conserve."
+        fi
+    fi
     echo
     echo '1) Confirmer la publication'
     echo
@@ -664,7 +702,7 @@ upload_menu() {
             need_tools unzip || { pause; continue; }
         fi
         need_account || { pause; continue; }
-        confirm_batch "Source : $type / Mode : $selected / Compte : $GIT_USER" || continue
+        confirm_batch "$type" "$selected" || continue
         OK=0; FAIL=0
         if [[ "$type" == REPOS ]]; then
             [[ "$selected" == GLOBAL || "$selected" == ALL ]] && batch_repos GLOBAL
@@ -679,10 +717,7 @@ upload_menu() {
 upload_everything() {
     need_tools git jq curl unzip || { pause; return; }
     need_account || { pause; return; }
-    echo
-    echo 'Elements en attente :'
-    show_queue_counts
-    confirm_batch 'Uploader TOUS les dossiers REPOS et ZIP (GLOBAL + APPS) ?' || return
+    confirm_batch ALL ALL || return
     OK=0; FAIL=0
     batch_repos GLOBAL
     batch_repos APPS
@@ -825,7 +860,7 @@ manual_upload() {
     if [[ ! -d "$SHARED/$folder" || -L "$SHARED/$folder" ]]; then
         message "Dossier local introuvable : $SHARED/$folder"; pause; return
     fi
-    confirm_batch "Mode GLOBAL : $SHARED/$folder -> $owner/$repo" || return
+    confirm_batch MANUAL GLOBAL "$SHARED/$folder" "$owner/$repo" || return
     if run_upload "$SHARED/$folder" "$owner" "$repo" GLOBAL; then
         message 'Publication reussie. Le dossier original est conserve.'
     else
