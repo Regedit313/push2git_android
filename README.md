@@ -1,51 +1,51 @@
 # push2git_android
 
-Application Termux pour télécharger des dépôts GitHub et publier des dossiers ou des archives ZIP.
+Termux application for downloading GitHub repositories and uploading folders or ZIP archives.
 
 ## Installation
 
-Le ZIP contient `push2git_android/` avec :
-- `push2git.sh` : menu principal
-- `push2git_setup.sh` : installation des dépendances et initialisation du stockage
-- `push2git_termuxshortcut.sh` : raccourci Termux:Widget
+The ZIP contains `push2git_android/` with:
+- `push2git.sh`: main menu
+- `push2git_setup.sh`: dependency installation and storage initialization
+- `push2git_termuxshortcut.sh`: Termux:Widget shortcut
 
-Installer via zip2app. Les dossiers de données sont (re)créés automatiquement au démarrage et à chaque retour au menu. Lancer le menu 9 pour les dépendances et les autorisations de stockage, puis configurer le compte dans le menu 1.
+Install using zip2app. Data folders are automatically (re)created at startup and whenever you return to the menu. Run option 9 for dependencies and storage permissions, then configure your account in option 1.
 
-## Données persistantes
+## Persistent data
 
-`~/storage/shared/push2git_data/` contient :
-- `push2git.json` : `github_username`, `github_email`, `github_token` (en clair)
-- `REPOS_UPLOAD/GLOBAL/` : dossiers de dépôts à remplacer intégralement
-- `REPOS_UPLOAD/APPS/` : dossiers d'applications, destinés à leur sous-dossier homonyme
-- `ZIPS_UPLOAD/GLOBAL/` : ZIP de dépôts génériques ; nom du ZIP sans `.zip` = nom du dépôt
-- `ZIPS_UPLOAD/APPS/` : ZIP d'applications ; dossier `*_android` principal le moins profond (unique) = nom du dépôt
-- `REPOS_DOWNLOAD/` : dépôts téléchargés
-- `TEMP/` : extraction temporaire ; Git utilise `~/.push2git-work/`
+`~/storage/shared/push2git_data/` contains:
+- `push2git.json`: `github_username`, `github_email`, `github_token` (plain text)
+- `REPOS_UPLOAD/GLOBAL/`: repository folders to replace in full
+- `REPOS_UPLOAD/APPS/`: application folders intended for their matching subfolder
+- `ZIPS_UPLOAD/GLOBAL/`: generic repository ZIPs; ZIP name without `.zip` = repository name
+- `ZIPS_UPLOAD/APPS/`: application ZIPs; unique shallowest main `*_android` folder = repository name
+- `REPOS_DOWNLOAD/`: downloaded repositories
+- `TEMP/`: temporary extraction; Git uses `~/.push2git-work/`
 
-Les ZIP sont publiés avec la structure complète de leur dépôt (README compris). En mode ZIP GLOBAL, toute l’arborescence est conservée, y compris les dossiers portant le nom du ZIP ou les suffixes `-main` et `-master`. En mode ZIP APPS, les enveloppes successives contenant uniquement le dossier suivant sont retirées, indépendamment de leur nom. Le dossier parent de l’application principale devient la racine publiée (README compris). Une enveloppe contenant d’autres éléments est refusée et le ZIP conservé. REPOS APPS détecte également le dossier principal, mais conserve son comportement de remplacement du seul sous-dossier distant.
+ZIPs are uploaded with their full repository structure (including README). In ZIP GLOBAL mode, the entire directory structure is preserved, including folders named after the ZIP or with `-main` and `-master` suffixes. In ZIP APPS mode, successive wrappers containing only the next folder are removed regardless of their names. The parent of the main application folder becomes the published root (including README). A wrapper containing other items is rejected and the ZIP is kept. REPOS APPS also detects the main application folder but retains its behavior of replacing only the remote application subfolder.
 
-## Commandes
+## Commands
 
-1. Configuration independante du pseudo GitHub, de l'e-mail des commits et du token, avec aide et liens GitHub directs. Chaque champ peut etre modifie sans ressaisir les autres. Le menu 5 de cette configuration affiche les liens : https://github.com , https://github.com/settings/emails , https://github.com/settings/tokens .
-2. Télécharger un dépôt public d'un propriétaire quelconque dans `REPOS_DOWNLOAD`, sans changer le JSON. Choisir explicitement `1) Mon compte` ou `2) Autre propriétaire`, puis le nom du dépôt et la destination. Le téléchargement est préparé dans le stockage privé Termux et la copie enregistrée dans `REPOS_DOWNLOAD` ne contient pas de dossier `.git`. Un dépôt privé accessible avec le token configuré peut aussi être téléchargé.
-3. Publier manuellement le contenu d'un dossier du stockage Android avec remplacement intégral à la racine GitHub. Le propriétaire du dépôt peut être ton compte (`1`) ou un autre compte (`2`) si ton token a l'autorisation d'y publier. Le JSON ne change pas. Le dossier local n'est jamais effacé.
-5. Publier en lot les dossiers `REPOS_UPLOAD` : GLOBAL, APPS, ALL.
-6. Publier en lot les archives `ZIPS_UPLOAD` : GLOBAL, APPS, ALL.
-7. Publier tous les dossiers et ZIP en attente.
+1. Configure your GitHub username, commit email and token independently, with help and direct GitHub links. Each field can be changed without re-entering the others. Option 5 in this configuration menu displays: https://github.com , https://github.com/settings/emails , https://github.com/settings/tokens .
+2. Download a public repository from any owner into `REPOS_DOWNLOAD`, without changing the JSON. Explicitly choose `1) Use my GitHub username` or `2) Other GitHub owner`, then the repository name and destination. The download is prepared in private Termux storage and the copy saved in `REPOS_DOWNLOAD` contains no `.git` folder. Private repositories accessible with the configured token can also be downloaded.
+3. Manually upload the contents of an Android storage folder, replacing the entire GitHub repository root. The repository owner can be your account (`1`) or another account (`2`) if your token has permission to upload there. The JSON is unchanged. The local folder is never deleted.
+5. Batch upload folders from `REPOS_UPLOAD`: GLOBAL, APPS, ALL.
+6. Batch upload archives from `ZIPS_UPLOAD`: GLOBAL, APPS, ALL.
+7. Upload all pending folders and ZIPs.
 9. Setup / Update.
 
-Les dépôts manquants peuvent être créés publics ou privés sur confirmation. Les dossiers et ZIP d'upload ne sont supprimés qu'après une publication réussie. En cas d'échec, l'élément reste disponible.
+Missing repositories can be created as public or private after confirmation. Upload folders and ZIPs are deleted only after a successful upload. If an upload fails, the item remains available.
 
-**Attention :** les modes GLOBAL et ZIP remplacent le contenu du dépôt distant par celui de la source, sur la branche par défaut (ou `main` pour un dépôt vide), sans force push. Les anciens fichiers absents de la source sont supprimés, mais l’historique est conservé. APPS conserve les fichiers à la racine (notamment README) et remplace uniquement le sous-dossier d'application, sur la branche par défaut du dépôt existant (ou `main` si le dépôt est vide).
+**Warning:** GLOBAL and ZIP modes replace the remote repository contents with the source contents, on the default branch (or `main` for an empty repository), without force pushing. Old files absent from the source are deleted, but history is preserved. REPOS APPS preserves root files (including README) and replaces only the application subfolder, on the existing repository's default branch (or `main` if empty).
 
-La configuration GitHub nécessite un token disposant des droits d'accès aux dépôts et, pour créer des dépôts, des autorisations correspondantes. Ne partagez pas `push2git.json` : il contient le token en clair.
+GitHub configuration requires a token with repository access and the appropriate permissions to create repositories. Do not share `push2git.json`: it contains the token in plain text.
 
 ## Navigation
 
-Dans chaque menu, `0` ou Entrée revient au menu précédent (et quitte dans le menu principal). Dans les champs obligatoires, `0` ou Entrée annule. Le choix du propriétaire du dépôt est explicite et ne modifie jamais le JSON. Tout upload ou téléchargement est soumis à une confirmation explicite (`1`) et Entrée ne lance aucune opération. Si le JSON est illisible ou invalide, il n'est pas écrasé automatiquement.
+In every menu, `0` or Enter returns to the previous menu (and exits from the main menu). In required fields, `0` or Enter cancels. Repository owner selection is explicit and never changes the JSON. Every upload or download requires explicit confirmation (`1`), and Enter starts no operation. An unreadable or invalid JSON file is not automatically overwritten.
 
-## Rappels
+## Reminders
 
-Les dépôts GitHub absents peuvent être créés automatiquement uniquement sous **ton propre compte**, après confirmation du caractère public ou privé. Un dépôt tiers manquant ou inaccessible n'est pas créé. Les publications GLOBAL et ZIP remplacent les fichiers mais conservent l’historique. Toujours tester d'abord sur un dépôt de test.
+Missing GitHub repositories can be created automatically only under **your own account**, after confirming public or private visibility. A missing or inaccessible third-party repository is not created. GLOBAL and ZIP uploads replace files but preserve history. Always test on a test repository first.
 
-Le setup et chaque opération Git assurent la présence de `safe.directory=*` dans la configuration globale, conformément au fonctionnement historique. Cette option désactive le contrôle de propriété Git.
+Setup and every Git operation ensure `safe.directory=*` is present in the global configuration, consistent with the original behavior. This option disables Git's ownership check.

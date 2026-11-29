@@ -6,38 +6,38 @@ echo 'push2git_android - Setup / Update'
 echo
 
 if [[ ! -d "$HOME/storage/shared" ]]; then
-    echo 'Configuration du stockage Android...'
+    echo 'Setting up Android storage...'
     if ! command -v termux-setup-storage >/dev/null 2>&1; then
-        echo 'Commande termux-setup-storage introuvable.'
+        echo 'termux-setup-storage command not found.'
     elif ! termux-setup-storage; then
-        echo 'Autorisation de stockage non confirmee.'
+        echo 'Storage permission not confirmed.'
     fi
 fi
 
 if ! pkg update -y; then
-    echo 'Echec de la mise a jour des paquets.'
+    echo 'Package update failed.'
 fi
 if ! pkg install -y git jq curl unzip; then
-    echo 'Installation incomplete : verifie les messages ci-dessus.'
+    echo 'Installation incomplete: check the messages above.'
 fi
 
 if mkdir -p "$DATA/REPOS_UPLOAD/GLOBAL" "$DATA/REPOS_UPLOAD/APPS" \
     "$DATA/ZIPS_UPLOAD/GLOBAL" "$DATA/ZIPS_UPLOAD/APPS" \
     "$DATA/REPOS_DOWNLOAD" "$DATA/TEMP"; then
-    echo 'Dossiers push2git_data initialises.'
+    echo 'push2git_data folders initialized.'
 else
-    echo 'Impossible de creer les dossiers : verifier les autorisations de stockage.'
+    echo 'Unable to create folders: check storage permissions.'
 fi
 
 if command -v git >/dev/null 2>&1; then
-    git config --global --get-all safe.directory 2>/dev/null | grep -Fxq '*' || git config --global --add safe.directory '*' || echo 'Configuration Git impossible.'
+    git config --global --get-all safe.directory 2>/dev/null | grep -Fxq '*' || git config --global --add safe.directory '*' || echo 'Git configuration failed.'
 fi
 
 for tool in git jq curl unzip; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "Commande toujours manquante : $tool"
+        echo "Command still missing: $tool"
     fi
 done
 
 echo
-read -r -p 'Appuie sur Entree pour revenir au menu...' _ || true
+read -r -p 'Press Enter to return to the menu...' _ || true
